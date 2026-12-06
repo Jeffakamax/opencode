@@ -153,7 +153,11 @@ class Content:
         self.payload = payload
 
     async def read(self, limit=-1):
-        return self.payload[:limit]
+        if limit < 0:
+            limit = len(self.payload)
+        chunk = self.payload[:limit]
+        self.payload = self.payload[limit:]
+        return chunk
 
     def __aiter__(self):
         async def iterate():
