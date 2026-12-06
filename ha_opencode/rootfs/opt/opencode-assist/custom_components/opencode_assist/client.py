@@ -56,7 +56,12 @@ def _log_diagnostic(event: str, **fields) -> None:
 async def _safe_response_error_code(response) -> str:
     """Read only a bounded, allowlisted code from an error response."""
     try:
-        body = await response.content.read(4097)
+        body = bytearray()
+        while len(body) < 4097:
+            chunk = await response.content.read(4097 - len(body))
+            if not chunk:
+                break
+            body.extend(chunk)
         if len(body) > 4096:
             return "unclassified"
         data = json.loads(body)
@@ -144,7 +149,7 @@ class AssistClient:
             headers["X-HA-Assist-Origin"] = request_origin
         return self.session.request(
             method, self.url + path, headers=headers,
-            timeout=kwargs.pop("timeout", aiohttp.ClientTimeout(total=130, sock_read=130)),
+            timeout=kwargs.pop("timeout", aiohttp.ClientTimeout(total=145, sock_read=145)),
             allow_redirects=False, **kwargs,
         )
 
