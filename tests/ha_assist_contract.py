@@ -65,6 +65,45 @@ class FixtureAPI(llm.API):
 
 
 class ContractTests(unittest.IsolatedAsyncioTestCase):
+    async def test_fragmented_readiness_error(self):
+        from custom_components.opencode_assist.client import (
+            _safe_response_error_code,
+        )
+
+        content = SimpleNamespace(
+            read=AsyncMock(side_effect=[
+                b'{"error":"model_',
+                b'catalog_not_ready"}',
+                b"",
+            ])
+        )
+        response = SimpleNamespace(content=content)
+
+        code = await _safe_response_error_code(response)
+        self.assertEqual(code, "model_catalog_not_ready")
+        self.assertEqual(content.read.await_count, 3)
+
+    async def test_stream_timeout_includes_readiness_wait(self):
+        async def events():
+            yield b'{"type":"done"}\n'
+
+        response = SimpleNamespace(status=200, content=events())
+        context = AsyncMock()
+        context.__aenter__.return_value = response
+
+        session = Mock()
+        session.request.return_value = context
+        client = AssistClient(
+            session, "http://127.0.0.1:8768", "a" * 43
+        )
+
+        result = [event async for event in client.stream({"messages": []})]
+        timeout = session.request.call_args.kwargs["timeout"]
+
+        self.assertEqual(timeout.total, 130 + 15)
+        self.assertEqual(timeout.sock_read, 130 + 15)
+        self.assertEqual(result, [{"type": "done"}])
+
     @requires_november
     async def test_november_cached_tools_keep_current_caller_context(self):
         entity = self.entity()
